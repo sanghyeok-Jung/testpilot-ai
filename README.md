@@ -20,17 +20,7 @@
 
 ---
 
-## 💻 요구 스펙 (System Requirements)
-
-### 최소 및 권장 하드웨어 스펙
-
-| 구분 | 최소 사양 (Minimum) | 권장 사양 (Recommended) |
-| :--- | :--- | :--- |
-| **CPU** | Dual-Core 2.0GHz 이상 | Quad-Core 3.0GHz 이상 |
-| **RAM** | 4GB 이상 | 16GB 이상 (로컬 Ollama 모델 구동 시) |
-| **Disk** | 500MB 이상의 여유 공간 | 5GB 이상의 여유 공간 |
-
-### 소프트웨어 요구사항
+## 💻 시스템 요구사항 (Software Requirements)
 
 - **Node.js**: `v18.0.0` 이상 (ES Modules & 내장 Fetch 지원)
 - **npm**: `v9.0.0` 이상
