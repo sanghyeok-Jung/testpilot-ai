@@ -99,7 +99,7 @@ testpilot-ai/
 │       ├── ai_generated/           # AI가 생성한 사양서 (.md / .pdf)
 │       ├── spec_reviews/           # 교차 검증 정책 검토 보고서 (.md)
 │       └── archive/                # 버전별 아카이브 백업 (v1, v2...)
-├── 샘플기획서/                      # 테스트용 샘플 기획서 PDF 보관 폴더
+├── sample_specs/                   # 테스트용 샘플 기획서 PDF 보관 폴더
 ├── exported_scripts/               # 성공한 Autopilot 테스트 스크립트 (.spec.js)
 ├── debug_reports/                  # 실패한 QA에 대한 원인분석 보고서 (RCA.md)
 ├── src/
