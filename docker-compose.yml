@@ -1,0 +1,40 @@
+services:
+  # 1. Redis DB container (BullMQ scheduling engine backend)
+  redis:
+    image: redis:alpine
+    container_name: testpilot-redis
+    ports:
+      - "6379:6379"
+    restart: always
+
+  # 2. Browserless Chrome container (Remote headless testing execution farm)
+  browserless:
+    image: browserless/chrome:latest
+    container_name: testpilot-browserless
+    ports:
+      - "30001:3000"
+    environment:
+      - MAX_CONCURRENT_SESSIONS=5
+      - TIMEOUT=300000
+    restart: always
+
+  # 3. Central Application Gateway (Express Backend & Dashboard Web UI)
+  app:
+    build: .
+    container_name: testpilot-app
+    ports:
+      - "3000:3000"
+    depends_on:
+      - redis
+      - browserless
+    environment:
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - BROWSERLESS_URL=ws://browserless:3000
+      - PLAYWRIGHT_HEADLESS=true
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    volumes:
+      - ./data:/app/data
+      - ./exported_scripts:/app/exported_scripts
+      - ./debug_reports:/app/debug_reports
+    restart: always
