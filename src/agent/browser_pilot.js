@@ -49,6 +49,26 @@ export async function runAutonomousTest(initialUrl, testcase, featureId, config 
       consoleErrors.push(`[${msg.type().toUpperCase()}] ${msg.text()}`);
     }
   });
+
+  // Auto-handle OS file chooser popup during autonomous agent test runs
+  const SAMPLE_FILES_DIR = path.resolve(process.cwd(), 'data/knowledge_base/originals');
+  let samplePdfPath = null;
+  if (fs.existsSync(SAMPLE_FILES_DIR)) {
+    const files = fs.readdirSync(SAMPLE_FILES_DIR).filter(f => f.endsWith('.pdf'));
+    if (files.length > 0) {
+      samplePdfPath = path.join(SAMPLE_FILES_DIR, files[0]);
+    }
+  }
+
+  page.on('filechooser', async (fileChooser) => {
+    console.log(`[AGENT-FILECHOOSER] File chooser popup detected!`);
+    if (samplePdfPath && fs.existsSync(samplePdfPath)) {
+      console.log(`[AGENT-FILECHOOSER] Injecting sample PDF file: ${samplePdfPath}`);
+      await fileChooser.setFiles(samplePdfPath);
+    } else {
+      console.warn(`[AGENT-FILECHOOSER] No sample PDF found in data/knowledge_base/originals to inject!`);
+    }
+  });
   
   const logs = [];
   let currentStep = 0;
@@ -69,6 +89,10 @@ export async function runAutonomousTest(initialUrl, testcase, featureId, config 
     await page.waitForLoadState('networkidle');
 
     while (currentStep < 15) {
+      if (page.isClosed()) {
+        console.log("[AGENT] Page closed during test execution. Halting runner loop.");
+        break;
+      }
       currentStep++;
       const currentUrl = page.url();
       
@@ -110,8 +134,8 @@ ${elementsText}
 
       console.log(`[Step ${currentStep}] Thinking with LLM...`);
       const responseText = await generateText(prompt, {
+        title: `${testcase.id}: ${testcase.summary}`,
         systemInstruction: customSystemInstruction,
-        model: "gemini-2.5-flash",
         responseMimeType: "application/json",
         temperature: 0.1
       }, config);
@@ -131,10 +155,18 @@ ${elementsText}
       console.log(`[Step ${currentStep} Thought]: ${decision.thought}`);
       console.log(`[Step ${currentStep} Action]: ${decision.action} (Target ID: ${decision.tpId || 'N/A'})`);
 
-      // Capture screenshot for this step
+      // Capture screenshot for this step safely
       const screenshotFilename = `${featureId}_${stepId}_step_${currentStep}.png`;
       const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
-      await page.screenshot({ path: screenshotPath });
+      let screenshotUrl = null;
+      try {
+        if (!page.isClosed()) {
+          await page.screenshot({ path: screenshotPath });
+          screenshotUrl = `/screenshots/${screenshotFilename}`;
+        }
+      } catch (e) {
+        console.warn(`[AGENT] Step ${currentStep} screenshot skipped (page closed): ${e.message}`);
+      }
 
       logs.push({
         step: currentStep,
@@ -143,7 +175,7 @@ ${elementsText}
         tpId: decision.tpId,
         value: decision.value,
         explanation: decision.explanation,
-        screenshot: `/screenshots/${screenshotFilename}`,
+        screenshot: screenshotUrl,
         url: currentUrl
       });
 
@@ -165,9 +197,21 @@ ${elementsText}
       }
 
       if (decision.action === 'NAVIGATE') {
-        if (!decision.value) throw new Error("NAVIGATE action requires 'value' (URL).");
-        await page.goto(decision.value);
-        await page.waitForLoadState('networkidle');
+        const navUrl = (decision.value || '').trim();
+        if (!navUrl || (!navUrl.startsWith('http://') && !navUrl.startsWith('https://'))) {
+          console.warn(`[AGENT] Invalid NAVIGATE URL: "${decision.value}". Skipping navigation to avoid infinite reload loop.`);
+        } else if (navUrl === currentUrl) {
+          console.warn(`[AGENT] NAVIGATE URL is already current page (${currentUrl}). Skipping duplicate navigation.`);
+        } else {
+          await page.goto(navUrl);
+          await page.waitForLoadState('networkidle');
+        }
+
+        // Loop protection against repetitive NAVIGATE actions
+        const recentNavs = logs.slice(-3).filter(l => l.action === 'NAVIGATE');
+        if (recentNavs.length >= 3) {
+          throw new Error("Agent stuck in a repetitive NAVIGATE loop without interacting with page elements.");
+        }
         continue;
       }
 
@@ -280,21 +324,26 @@ ${elementsText}
     success = false;
     errorMsg = err.message;
     
-    // Capture final failure screenshot
-    const failureScreenshot = `${featureId}_${stepId}_failure.png`;
+    let failureShotUrl = null;
+    const failureScreenshot = `fail_${featureId}_${testcase.id}_${Date.now()}.png`;
     try {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, failureScreenshot) });
+      if (page && !page.isClosed()) {
+        await page.screenshot({ path: path.join(SCREENSHOT_DIR, failureScreenshot) });
+        failureShotUrl = `/screenshots/${failureScreenshot}`;
+      }
     } catch (e) {
-      console.error("Failed to capture crash screenshot", e);
+      console.warn("Crash screenshot skipped:", e.message);
     }
     
+    const finalUrl = (page && !page.isClosed()) ? (function() { try { return page.url(); } catch(e) { return initialUrl; } })() : initialUrl;
+
     logs.push({
       step: currentStep + 1,
       thought: "Test execution aborted due to crash or exception.",
       action: "FAIL",
       explanation: err.message,
-      screenshot: `/screenshots/${failureScreenshot}`,
-      url: page.url()
+      screenshot: failureShotUrl,
+      url: finalUrl
     });
 
     // Run AI Root Cause Analysis (RCA) on failure

@@ -67,7 +67,6 @@ Ensure you include at least 3 edge cases (e.g., input validation errors, permiss
   console.log(`Generating testcases for ${featureTitle}...`);
   const responseText = await generateText(prompt, {
     systemInstruction,
-    model: config.model || "gemini-2.5-pro",
     responseMimeType: "application/json",
     temperature: 0.1,
     title: featureTitle

@@ -1,1 +1,42 @@
-{}
+{
+  "FEAT-396:TC-001-01_1": {
+    "tagName": "button",
+    "text": "➕\nUpload PDF",
+    "placeholder": "",
+    "name": "",
+    "attributes": {
+      "id": "btn-upload-trigger",
+      "class": "btn btn-blue"
+    }
+  },
+  "FEAT-396:TC-001-01_2": {
+    "tagName": "button",
+    "text": "➕\nUpload PDF",
+    "placeholder": "",
+    "name": "",
+    "attributes": {
+      "id": "btn-upload-trigger",
+      "class": "btn btn-blue"
+    }
+  },
+  "FEAT-396:TC-001-01_3": {
+    "tagName": "button",
+    "text": "➕\nUpload PDF",
+    "placeholder": "",
+    "name": "",
+    "attributes": {
+      "id": "btn-upload-trigger",
+      "class": "btn btn-blue"
+    }
+  },
+  "FEAT-396:TC-001-01_4": {
+    "tagName": "button",
+    "text": "➕\nUpload PDF",
+    "placeholder": "",
+    "name": "",
+    "attributes": {
+      "id": "btn-upload-trigger",
+      "class": "btn btn-blue"
+    }
+  }
+}

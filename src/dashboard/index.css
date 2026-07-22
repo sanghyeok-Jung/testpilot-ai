@@ -598,6 +598,38 @@ textarea {
   color: #fff;
 }
 
+.btn-run-inline {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.btn-cancel-inline {
+  flex: 0 0 90px;
+  width: 90px;
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.btn-cancel-inline.hide {
+  display: none !important;
+}
+
 .badge-status {
   font-size: 0.65rem;
   padding: 2px 8px;

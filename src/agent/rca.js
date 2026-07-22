@@ -60,8 +60,8 @@ The report must follow this layout structure:
   console.log(`[AI RCA] Analyzing failure root cause for ${featureId}:${stepId}...`);
   
   const reportContent = await generateText(prompt, {
+    title: `RCA for ${featureId}:${stepId}`,
     systemInstruction,
-    model: "gemini-2.5-pro", // Pro model for debugging reasoning
     temperature: 0.1
   }, config);
 

@@ -99,6 +99,16 @@ function handleWsMessage(msg) {
             ? (currentLocale === 'ko' ? '🤖 에이전트 주행 중...' : '🤖 Running Autopilot...') 
             : (currentLocale === 'ko' ? '🤖 주행 큐 대기 중...' : '🤖 Enqueued...');
           cancelBtn.classList.remove('hide');
+
+          // Restore inline logs on page refresh
+          const logsBox = document.getElementById(`logs-${tcId}`);
+          if (logsBox) {
+            logsBox.classList.remove('hide');
+            if (job.logs && job.logs.length > 0) {
+              logsBox.innerHTML = '';
+              job.logs.forEach(log => appendInlineLog(tcId, log));
+            }
+          }
         } else {
           runBtn.disabled = false;
           runBtn.innerText = currentLocale === 'ko' ? '🤖 자율 주행 QA 시작' : 'Run Autopilot QA';
@@ -117,12 +127,12 @@ function handleWsMessage(msg) {
       logsBox.innerHTML = `<div class="text-muted">${dict.runner_waiting_logs}</div>`;
     }
   } else if (msg.type === 'progress') {
-    const tcId = jobToTestCaseMap[msg.jobId];
+    const tcId = msg.testcaseId || jobToTestCaseMap[msg.jobId];
     if (tcId) {
       appendInlineLog(tcId, msg.log);
     }
   } else if (msg.type === 'job_end') {
-    const tcId = jobToTestCaseMap[msg.jobId];
+    const tcId = msg.testcaseId || jobToTestCaseMap[msg.jobId];
     if (tcId) {
       const logsBox = document.getElementById(`logs-${tcId}`);
       if (logsBox) {
@@ -175,30 +185,50 @@ function appendInlineLog(tcId, log) {
   }
 
   const logDiv = document.createElement('div');
-  logDiv.className = `log-line ${log.type || 'info'}`;
-  logDiv.style.padding = '3px 0';
-  logDiv.style.borderBottom = '1px solid rgba(255,255,255,0.02)';
+  const actionType = (log.action || log.type || 'info').toLowerCase();
+  logDiv.className = `log-line ${actionType}`;
+  logDiv.style.padding = '4px 0';
+  logDiv.style.borderBottom = '1px solid rgba(255,255,255,0.04)';
+  logDiv.style.fontSize = '0.75rem';
 
   let badge = '';
-  if (log.type === 'action') badge = '<span class="log-badge badge-action">ACTION</span> ';
-  if (log.type === 'assertion') badge = '<span class="log-badge badge-assertion">ASSERT</span> ';
-  if (log.type === 'navigation') badge = '<span class="log-badge badge-nav">NAV</span> ';
-  if (log.type === 'error') badge = '<span class="log-badge badge-err">ERROR</span> ';
-  if (log.type === 'screenshot') badge = '<span class="log-badge badge-screen">SNAP</span> ';
-  if (log.selfHealed) badge += '<span class="log-badge badge-heal">HEALED 🛠️</span> ';
+  const actUpper = (log.action || log.type || '').toUpperCase();
+  if (actUpper === 'CLICK' || actUpper === 'TYPE' || actUpper === 'ACTION') {
+    badge = `<span class="log-badge badge-action">${actUpper}</span> `;
+  } else if (actUpper === 'VERIFY' || actUpper === 'ASSERTION') {
+    badge = `<span class="log-badge badge-assertion">VERIFY</span> `;
+  } else if (actUpper === 'NAVIGATE' || actUpper === 'NAVIGATION') {
+    badge = `<span class="log-badge badge-nav">NAV</span> `;
+  } else if (actUpper === 'FAIL' || actUpper === 'ERROR') {
+    badge = `<span class="log-badge badge-err">FAIL</span> `;
+  } else if (actUpper) {
+    badge = `<span class="log-badge badge-action">${actUpper}</span> `;
+  }
 
-  let actionText = log.message;
-  if (log.type === 'action' && log.selector) {
-    actionText += ` <span style="color:var(--accent-blue); font-size:0.7rem; font-family:monospace;">[${log.selector}]</span>`;
+  if (log.healed || log.selfHealed) {
+    badge += '<span class="log-badge badge-heal">HEALED 🛠️</span> ';
+  }
+
+  let textContent = log.thought || log.message || log.explanation || '';
+  if (log.value && actUpper !== 'VERIFY') {
+    textContent += ` -> "${log.value}"`;
+  } else if (log.value && actUpper === 'VERIFY') {
+    textContent += ` [검증: ${log.value}]`;
+  }
+
+  if (log.selector) {
+    textContent += ` [${log.selector}]`;
   }
 
   let screenshotBtn = '';
-  if (log.screenshotPath) {
-    const cleanPath = log.screenshotPath.replace(/\\/g, '/');
-    screenshotBtn = ` <button class="btn-inline-screenshot" style="padding:1px 4px; font-size:0.65rem; background:rgba(59,130,246,0.15); border:1px solid var(--accent-blue); color:var(--accent-blue); border-radius:3px; cursor:pointer;" data-src="${cleanPath}">📸 View</button>`;
+  const shotPath = log.screenshot || log.screenshotPath;
+  if (shotPath) {
+    const cleanPath = shotPath.replace(/\\/g, '/');
+    screenshotBtn = ` <button class="btn-inline-screenshot" style="padding:1px 4px; font-size:0.65rem; background:rgba(59,130,246,0.15); border:1px solid var(--accent-blue); color:var(--accent-blue); border-radius:3px; cursor:pointer; margin-left:4px;" data-src="${cleanPath}">📸 스크린샷</button>`;
   }
 
-  logDiv.innerHTML = `${badge}${actionText}${screenshotBtn}`;
+  const stepLabel = log.step ? `<span style="color:var(--text-muted); margin-right:4px;">Step ${log.step}.</span>` : '';
+  logDiv.innerHTML = `${badge}${stepLabel}<span>${escapeHtml(textContent)}</span>${screenshotBtn}`;
   logsBox.appendChild(logDiv);
   logsBox.scrollTop = logsBox.scrollHeight;
 
@@ -579,6 +609,19 @@ async function fetchKB() {
           <div class="kb-item-children" style="margin-top: 10px;">
             ${item.testcases.map(tc => {
               const tcStateClass = tc.status || "idle";
+              const isRunning = tc.status === 'running';
+              const isPending = tc.status === 'pending';
+              const isBusy = isRunning || isPending;
+
+              const runBtnText = isRunning
+                ? (currentLocale === 'ko' ? '🤖 에이전트 주행 중...' : '🤖 Running Autopilot...')
+                : (isPending
+                    ? (currentLocale === 'ko' ? '🤖 주행 큐 대기 중...' : '🤖 Enqueued...')
+                    : (currentLocale === 'ko' ? '🤖 자율 QA 시작' : 'Run Autopilot QA'));
+              
+              const runDisabledAttr = isBusy ? 'disabled' : '';
+              const cancelHideClass = isBusy ? '' : 'hide';
+
               const showScriptBtn = tc.scriptPath ? `<button class="btn btn-secondary btn-inline-script" style="font-size:0.75rem; padding:4px 8px;" data-file="${tc.scriptPath}">${currentLocale === 'ko' ? '📄 스크립트' : '📄 Script'}</button>` : '';
               const showRcaBtn = tc.rcaPath ? `<button class="btn btn-danger btn-inline-rca" style="font-size:0.75rem; padding:4px 8px; background:rgba(239,68,68,0.2); border:1px solid var(--accent-red); color:var(--accent-red);" data-file="${tc.rcaPath}">${currentLocale === 'ko' ? '🚨 원인분석' : '🚨 RCA'}</button>` : '';
 
@@ -607,9 +650,9 @@ async function fetchKB() {
                     </div>
                     
                     <!-- Run Autopilot trigger -->
-                    <div style="display:flex; gap:8px; margin-top:8px;">
-                      <button class="btn btn-blue btn-run-inline" style="flex:1; padding:8px 12px; font-size:0.8rem;" data-title="${item.name}" data-tc-id="${tc.id}">🤖 ${currentLocale === 'ko' ? '자율 QA 시작' : 'Run Autopilot QA'}</button>
-                      <button class="btn btn-secondary btn-cancel-inline hide" style="padding:8px 12px; font-size:0.8rem;" data-tc-id="${tc.id}" id="cancel-${tc.id}">❌ ${currentLocale === 'ko' ? '취소' : 'Cancel'}</button>
+                    <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
+                      <button class="btn btn-blue btn-run-inline" ${runDisabledAttr} data-title="${item.name}" data-tc-id="${tc.id}">${runBtnText}</button>
+                      <button class="btn btn-secondary btn-cancel-inline ${cancelHideClass}" data-tc-id="${tc.id}" id="cancel-${tc.id}">❌ ${currentLocale === 'ko' ? '취소' : 'Cancel'}</button>
                     </div>
 
                     <!-- Inline logs feed -->
@@ -958,8 +1001,6 @@ async function fetchKB() {
         const tcNode = btn.closest('.tc-tree-node');
         const runBtn = tcNode.querySelector('.btn-run-inline');
 
-        if (!activeJobId) return;
-
         btn.disabled = true;
         btn.innerText = currentLocale === 'ko' ? '취소 중...' : 'Cancelling...';
 
@@ -967,7 +1008,7 @@ async function fetchKB() {
           const res = await fetch(`${API_BASE}/api/runner/cancel`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jobId: activeJobId })
+            body: JSON.stringify({ jobId: activeJobId, tcId })
           });
           
           if (!res.ok) throw new Error(await res.text());
@@ -978,9 +1019,12 @@ async function fetchKB() {
           btn.classList.add('hide');
           btn.innerText = currentLocale === 'ko' ? '취소' : 'Cancel';
           
-          runBtn.disabled = false;
-          runBtn.innerText = currentLocale === 'ko' ? '🤖 자율 QA 시작' : 'Run Autopilot QA';
+          if (runBtn) {
+            runBtn.disabled = false;
+            runBtn.innerText = currentLocale === 'ko' ? '🤖 자율 QA 시작' : 'Run Autopilot QA';
+          }
           activeJobId = null;
+          fetchKB();
         }
       });
     });
@@ -1441,7 +1485,7 @@ function getLlmHeaders() {
     } catch (e) {}
   }
   if (!config.provider || config.provider.trim() === '') {
-    config.provider = 'gemini';
+    config.provider = config.apiKey ? 'gemini' : 'ollama';
   }
   config.locale = currentLocale;
   return { 'x-llm-config': JSON.stringify(config) };
@@ -1622,7 +1666,8 @@ async function showScriptModal(filename) {
 }
 
 function escapeHtml(text) {
-  return text
+  if (text === null || text === undefined) return '';
+  return String(text)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

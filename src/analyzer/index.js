@@ -98,7 +98,6 @@ Then proceed with:
   console.log(`Analyzing specification: ${specTitle}...`);
   const reportContent = await generateText(prompt, {
     systemInstruction,
-    model: config.model || "gemini-2.5-pro", // Pro model for high reasoning as fallback
     temperature: 0.1,
     title: specTitle
   }, config);

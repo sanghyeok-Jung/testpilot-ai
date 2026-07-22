@@ -87,6 +87,11 @@ test.describe('${featureId} - ${stepId} Exported Test Suite', () => {
     console.log('Navigating to initial URL: ${initialUrl}');
     await page.goto('${initialUrl}');
     await page.waitForLoadState('networkidle');
+
+    // Auto-handle file chooser popup for uploads
+    page.on('filechooser', async (fileChooser) => {
+      await fileChooser.setFiles('data/knowledge_base/originals/기획서_분석_RAG_정책_검증_시스템.pdf');
+    });
 `;
 
   logs.forEach(log => {

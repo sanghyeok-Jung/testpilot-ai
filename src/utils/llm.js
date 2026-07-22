@@ -25,9 +25,15 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
  * @returns {Promise<string>}
  */
 export async function generateText(prompt, options = {}, config = {}) {
-  const provider = (config.provider || 'gemini').toLowerCase();
-  const apiKey = config.apiKey || getDefaultKey(provider);
-  const modelName = config.model || options.model || getDefaultModel(provider);
+  let provider = (config.provider && config.provider.trim() ? config.provider : (process.env.GEMINI_API_KEY ? 'gemini' : 'ollama')).toLowerCase();
+  let apiKey = config.apiKey || getDefaultKey(provider);
+
+  if ((provider === 'gemini' || provider === 'openai' || provider === 'anthropic') && !apiKey) {
+    console.warn(`[LLM-FACTORY] ${provider.toUpperCase()} API key missing. Falling back to Ollama (${getDefaultModel('ollama')})...`);
+    provider = 'ollama';
+  }
+
+  const modelName = await resolveModelName(provider, config.model, options.model, config.baseUrl);
   const systemInstruction = options.systemInstruction || undefined;
   const temperature = options.temperature ?? 0.2;
 
@@ -154,7 +160,10 @@ export async function generateText(prompt, options = {}, config = {}) {
 
         if (!response.ok) {
           clearInterval(progressTimer);
-          throw new Error(`Ollama connection error. Status: ${response.status}. Make sure Ollama is running at ${baseUrl}`);
+          if (response.status === 404) {
+            throw new Error(`Ollama model [${modelName}] not found (HTTP 404). Please run 'ollama pull ${modelName}' or select your installed model in Settings.`);
+          }
+          throw new Error(`Ollama API error. Status: ${response.status}. Make sure Ollama is running at ${baseUrl}`);
         }
 
         console.log(`[LLM-OLLAMA] [${specName}] Connection established. Token generation started...`);
@@ -242,14 +251,21 @@ function isVisionModel(provider, modelName) {
     return model.includes('gpt-4o') || model.includes('gpt-4-') || model.includes('vision') || model.includes('o1') || model.includes('o3');
   }
   if (provider === 'ollama') {
-    return model.includes('llava') || model.includes('vision') || model.includes('vl') || model.includes('minicpm');
+    return model.includes('llava') || model.includes('vision') || model.includes('vl') || model.includes('minicpm') || model.includes('gemma');
   }
   return false;
 }
 
 export async function generateTextWithPdf(pdfBuffer, prompt, options = {}, config = {}) {
-  const provider = (config.provider && config.provider.trim() ? config.provider : 'gemini').toLowerCase();
-  const modelName = config.model || options.model || getDefaultModel(provider);
+  let provider = (config.provider && config.provider.trim() ? config.provider : (process.env.GEMINI_API_KEY ? 'gemini' : 'ollama')).toLowerCase();
+  let apiKey = config.apiKey || getDefaultKey(provider);
+
+  if ((provider === 'gemini' || provider === 'openai' || provider === 'anthropic') && !apiKey) {
+    console.warn(`[LLM-FACTORY-MULTIMODAL] ${provider.toUpperCase()} API Key missing for PDF analysis. Falling back to Ollama (${getDefaultModel('ollama')})...`);
+    provider = 'ollama';
+  }
+
+  const modelName = await resolveModelName(provider, config.model, options.model, config.baseUrl);
   const systemInstruction = options.systemInstruction || undefined;
   const temperature = options.temperature ?? 0.2;
 
@@ -486,12 +502,91 @@ function getDefaultKey(provider) {
   return null;
 }
 
+let cachedOllamaModels = null;
+let lastOllamaCacheTime = 0;
+
+async function getSmallestOllamaModel(baseUrl = 'http://localhost:11434') {
+  const now = Date.now();
+  if (cachedOllamaModels && (now - lastOllamaCacheTime < 10000)) {
+    return cachedOllamaModels[0]?.name || null;
+  }
+
+  try {
+    const cleanUrl = (baseUrl || 'http://localhost:11434').replace(/\/+$/, '');
+    const res = await fetch(`${cleanUrl}/api/tags`, {
+      signal: AbortSignal.timeout(2000)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.models || !Array.isArray(data.models) || data.models.length === 0) {
+      return null;
+    }
+
+    // Filter out non-generative embedding & reranker models
+    const genModels = data.models.filter(m => {
+      const name = (m.name || '').toLowerCase();
+      const family = (m.details?.family || '').toLowerCase();
+      const families = (m.details?.families || []).map(f => f.toLowerCase());
+      
+      const isEmbed = name.includes('embed') || 
+                      name.includes('rerank') || 
+                      name.includes('bert') || 
+                      family.includes('bert') || 
+                      families.some(f => f.includes('bert'));
+
+      return !isEmbed;
+    });
+
+    if (genModels.length === 0) return null;
+
+    // Sort generative models by disk size (bytes) in ascending order (smallest model first)
+    const sorted = [...genModels].sort((a, b) => (a.size || 0) - (b.size || 0));
+    cachedOllamaModels = sorted;
+    lastOllamaCacheTime = now;
+
+    const smallest = sorted[0];
+    console.log(`[LLM-OLLAMA-AUTO] Detected ${data.models.length} local pulled Ollama model(s) (${genModels.length} generative). Selected smallest: [${smallest.name}] (${(smallest.size / (1024 * 1024 * 1024)).toFixed(2)} GB)`);
+    return smallest.name;
+  } catch (err) {
+    return null;
+  }
+}
+
 function getDefaultModel(provider) {
   if (provider === 'gemini') return 'gemini-2.5-flash';
   if (provider === 'openai') return 'gpt-4o-mini';
   if (provider === 'anthropic') return 'claude-3-5-sonnet-latest';
-  if (provider === 'ollama') return 'qwen2.5-coder:latest';
+  if (provider === 'ollama') return 'qwen2.5-coder:1.5b';
   return '';
+}
+
+async function resolveModelName(provider, configModel, optionsModel, baseUrl) {
+  // 1. If user explicitly specified a model in settings, use it
+  if (configModel && configModel.trim()) {
+    return configModel.trim();
+  }
+
+  // 2. For Ollama: Dynamically query /api/tags to select smallest model ALREADY PULLED on the system!
+  if (provider === 'ollama') {
+    const smallestLocalModel = await getSmallestOllamaModel(baseUrl);
+    if (smallestLocalModel) {
+      return smallestLocalModel;
+    }
+  }
+
+  // 3. Fallback for cloud providers or default models
+  if (optionsModel && optionsModel.trim()) {
+    const optModel = optionsModel.trim().toLowerCase();
+    if (provider === 'ollama' && (optModel.includes('gemini') || optModel.includes('gpt') || optModel.includes('claude'))) {
+      return getDefaultModel(provider);
+    }
+    if (provider === 'gemini' && (optModel.includes('qwen') || optModel.includes('ollama') || optModel.includes('llava') || optModel.includes('minicpm'))) {
+      return getDefaultModel(provider);
+    }
+    return optionsModel.trim();
+  }
+
+  return getDefaultModel(provider);
 }
 
 /**

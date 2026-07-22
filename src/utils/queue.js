@@ -82,8 +82,57 @@ class JobQueueManager {
     }
   }
 
-  initBullMQ() {
+  async purgeStaleJobsAndMetadata() {
+    console.log(`[QUEUE] Server boot detected. Purging stale jobs and resetting orphaned test statuses...`);
+    this.jobs = [];
+    this.activeJob = null;
+
+    // 1. Reset orphaned 'running' / 'pending' testcase statuses in specs_metadata.json to 'cancelled'
+    const metadataPath = path.resolve(process.cwd(), 'data/knowledge_base/specs_metadata.json');
+    if (fs.existsSync(metadataPath)) {
+      try {
+        const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf-8'));
+        let modified = false;
+        for (const title in metadata) {
+          const spec = metadata[title];
+          if (spec.testcases && Array.isArray(spec.testcases)) {
+            for (const tc of spec.testcases) {
+              if (tc.status === 'running' || tc.status === 'pending') {
+                tc.status = 'cancelled';
+                modified = true;
+              }
+            }
+          }
+        }
+        if (modified) {
+          fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2), 'utf-8');
+          console.log(`[METADATA-CLEANUP] Reset orphaned running/pending testcase statuses to 'cancelled'.`);
+        }
+      } catch (e) {
+        console.error("[METADATA-CLEANUP] Error resetting metadata:", e.message);
+      }
+    }
+
+    // 2. Clear BullMQ Redis Queue
+    if (isRedisOnline && bullQueue) {
+      try {
+        await bullQueue.drain();
+        await bullQueue.clean(0, 0, 'active');
+        await bullQueue.clean(0, 0, 'wait');
+        await bullQueue.clean(0, 0, 'delayed');
+        await bullQueue.clean(0, 0, 'failed');
+        await bullQueue.obliterate({ force: true }).catch(() => {});
+        bullQueue = new Queue('AUTOPILOT_JOBS', { connection: redisConnection });
+        console.log(`[QUEUE-BULL] Redis BullMQ queue purged clean on boot.`);
+      } catch (err) {
+        console.warn(`[QUEUE-BULL] Redis queue purge warning: ${err.message}`);
+      }
+    }
+  }
+
+  async initBullMQ() {
     bullQueue = new Queue('AUTOPILOT_JOBS', { connection: redisConnection });
+    await this.purgeStaleJobsAndMetadata();
 
     bullWorker = new Worker('AUTOPILOT_JOBS', async (job) => {
       const { initialUrl, testcase, featureId, config } = job.data;
@@ -106,6 +155,10 @@ class JobQueueManager {
           featureId,
           config,
           (stepLog) => {
+            const memoryJob = this.jobs.find(j => j.id === job.id);
+            if (memoryJob) {
+              memoryJob.logs.push(stepLog);
+            }
             this.broadcast({
               type: 'progress',
               jobId: job.id,
@@ -147,6 +200,7 @@ class JobQueueManager {
         this.broadcast({
           type: 'job_end',
           jobId: job.id,
+          testcaseId: testcase.id,
           status: result.success ? 'completed' : 'failed',
           error: result.error || null,
           rcaReportPath: result.rcaReportPath || null,
@@ -168,6 +222,7 @@ class JobQueueManager {
         this.broadcast({
           type: 'job_end',
           jobId: job.id,
+          testcaseId: testcase.id,
           status: wasCancelled ? 'cancelled' : 'failed',
           error: wasCancelled ? "Test execution was manually cancelled." : err.message,
           rcaReportPath: null,
@@ -351,11 +406,18 @@ class JobQueueManager {
   // ==========================================
   // Cancellation Engine Logic
   // ==========================================
-  async cancelJob(jobId) {
-    const job = this.jobs.find(j => j.id === jobId);
+  async cancelJob(jobId, tcId) {
+    let job = this.jobs.find(j => (jobId && j.id === jobId) || (tcId && j.testcase.id === tcId));
+    if (!job && tcId) {
+      console.log(`[QUEUE] Job not found in memory queue for tcId: ${tcId}. Syncing metadata status to cancelled...`);
+      this.syncMetadataTestCaseStatus(tcId, 'cancelled');
+      this.broadcastQueueStatus();
+      return true;
+    }
     if (!job) return false;
 
-    console.log(`[QUEUE] Requesting cancel for Job: ${jobId} (Current Status: ${job.status})`);
+    const targetJobId = job.id;
+    console.log(`[QUEUE] Requesting cancel for Job: ${targetJobId} / TC: ${job.testcase.id} (Current Status: ${job.status})`);
 
     if (isRedisOnline) {
       const bullJob = await bullQueue.getJob(jobId);

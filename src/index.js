@@ -32,6 +32,8 @@ app.use(express.static(path.join(__dirname, 'dashboard')));
 app.use('/screenshots', express.static(path.resolve(process.cwd(), 'data/testcases/screenshots')));
 app.use('/exported_scripts', express.static(path.resolve(process.cwd(), 'data/testcases/exported_scripts')));
 app.use('/debug_reports', express.static(path.resolve(process.cwd(), 'data/testcases/debug_reports')));
+app.use('/api/reports/script', express.static(path.resolve(process.cwd(), 'data/testcases/exported_scripts')));
+app.use('/api/reports/rca', express.static(path.resolve(process.cwd(), 'data/testcases/debug_reports')));
 app.use('/api/kb/pdf/originals', express.static(path.resolve(process.cwd(), 'data/knowledge_base/originals')));
 app.use('/api/kb/pdf/ai_generated', express.static(path.resolve(process.cwd(), 'data/knowledge_base/ai_generated')));
 app.use('/api/kb/reviews', express.static(path.resolve(process.cwd(), 'data/spec_reviews')));
@@ -941,10 +943,11 @@ app.post('/api/kb/run-tc', async (req, res) => {
     tc.rcaPath = null;
     saveMetadata(metadata);
 
-    queueManager.enqueueJob(resolvedTargetUrl, tc, tc.featureId || 'FEAT-SINGLE', config);
+    const jobId = queueManager.enqueueJob(resolvedTargetUrl, tc, tc.featureId || 'FEAT-SINGLE', config);
 
     res.json({
       success: true,
+      jobId,
       testcaseId,
       message: "Testcase successfully enqueued."
     });
@@ -952,6 +955,77 @@ app.post('/api/kb/run-tc', async (req, res) => {
     console.error("[RUN-SINGLE-TC-ERROR] Enqueue failed:", err);
     res.status(500).json({ error: err.message });
   }
+});
+
+// ==========================================
+// 6.1 Agent Autopilot Runner Endpoints
+// ==========================================
+app.post('/api/runner/run', async (req, res) => {
+  const { url, targetUrl, testcaseId, title } = req.body;
+  const resolvedUrl = url || targetUrl;
+  if (!testcaseId) {
+    return res.status(400).json({ error: "testcaseId is required." });
+  }
+  if (!resolvedUrl) {
+    return res.status(400).json({ error: "url or targetUrl is required." });
+  }
+
+  const metadata = getMetadata();
+  let tc = null;
+  let specTitle = title;
+
+  if (specTitle && metadata[specTitle] && metadata[specTitle].testcases) {
+    tc = metadata[specTitle].testcases.find(t => t.id === testcaseId);
+  }
+
+  if (!tc) {
+    for (const [tKey, meta] of Object.entries(metadata)) {
+      if (meta && meta.testcases) {
+        const found = meta.testcases.find(t => t.id === testcaseId);
+        if (found) {
+          tc = found;
+          specTitle = tKey;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!tc) {
+    return res.status(404).json({ error: `Testcase [${testcaseId}] not found.` });
+  }
+
+  const config = getLlmConfig(req);
+
+  try {
+    console.log(`[RUNNER-RUN] Enqueueing TC: ${testcaseId} for URL: ${resolvedUrl}`);
+
+    tc.status = "pending";
+    tc.scriptPath = null;
+    tc.rcaPath = null;
+    saveMetadata(metadata);
+
+    const jobId = queueManager.enqueueJob(resolvedUrl, tc, tc.featureId || 'FEAT-SINGLE', config);
+
+    res.json({
+      success: true,
+      jobId,
+      testcaseId,
+      message: "Agent runner job successfully enqueued."
+    });
+  } catch (err) {
+    console.error("[RUNNER-RUN-ERROR] Enqueue failed:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/runner/cancel', async (req, res) => {
+  const { jobId, testcaseId, tcId } = req.body;
+  const targetTcId = testcaseId || tcId;
+  if (!jobId && !targetTcId) return res.status(400).json({ error: "jobId or testcaseId is required." });
+  
+  const success = await queueManager.cancelJob(jobId, targetTcId);
+  res.json({ success });
 });
 
 // ==========================================
@@ -991,6 +1065,24 @@ app.get('/api/kb', (req, res) => {
         isQueued: llmJobQueue.isQueued(title)
       });
     }
+
+    // Sort KB items: Reviewing/Generating (Top) -> Errors -> Draft -> Completed (Bottom)
+    function getStatusPriority(status) {
+      if (status === 'reviewing' || status === 'generating_testcases') return 1;
+      if (status === 'review_error' || status === 'finalize_error') return 2;
+      if (status === 'draft') return 3;
+      if (status === 'completed') return 4;
+      return 5;
+    }
+
+    list.sort((a, b) => {
+      const prioA = getStatusPriority(a.status);
+      const prioB = getStatusPriority(b.status);
+      if (prioA !== prioB) return prioA - prioB;
+      const timeA = new Date(a.startedAt || 0).getTime();
+      const timeB = new Date(b.startedAt || 0).getTime();
+      return timeB - timeA;
+    });
 
     res.json(list);
   } catch (err) {
@@ -1186,11 +1278,17 @@ app.get('/api/queue', (req, res) => {
 });
 
 app.post('/api/queue/cancel', async (req, res) => {
-  const { jobId } = req.body;
-  if (!jobId) return res.status(400).json({ error: "jobId is required." });
+  const { jobId, testcaseId, tcId } = req.body;
+  const targetTcId = testcaseId || tcId;
+  if (!jobId && !targetTcId) return res.status(400).json({ error: "jobId or testcaseId is required." });
   
-  const success = await queueManager.cancelJob(jobId);
+  const success = await queueManager.cancelJob(jobId, targetTcId);
   res.json({ success });
+});
+
+app.post('/api/queue/clear', async (req, res) => {
+  await queueManager.purgeStaleJobsAndMetadata();
+  res.json({ success: true, message: "Queue and stale jobs purged successfully." });
 });
 
 // Run server binding
