@@ -105,7 +105,25 @@ export const translations = {
     modal_history_title: "Version History",
     btn_activate: "Activate",
     alert_rollback_success: "Modification cancelled. Restored to previous completed version.",
-    alert_switch_success: "Successfully switched to specification version "
+    alert_switch_success: "Successfully switched to specification version ",
+
+    // Testcase & Script Editor i18n
+    btn_edit_tc: "✏️ Edit TC",
+    btn_save_tc: "💾 Save TC",
+    btn_cancel_tc: "❌ Cancel",
+    btn_delete_tc: "🗑️ Delete TC",
+    btn_add_tc: "➕ Add Test Case",
+    btn_edit_script: "✏️ Edit Code",
+    btn_save_script: "💾 Save Script",
+    label_tc_type: "TC Type",
+    label_tc_summary: "Summary",
+    label_tc_given: "Given (Pre-conditions)",
+    label_tc_when: "When (Test Steps)",
+    label_tc_then: "Then (Expected Results)",
+    alert_tc_saved: "Test case updated successfully!",
+    alert_tc_added: "New test case added successfully!",
+    alert_tc_deleted: "Test case deleted successfully!",
+    alert_script_saved: "Playwright test script saved successfully!"
   },
   ko: {
     // Header
@@ -213,6 +231,24 @@ export const translations = {
     modal_history_title: "버전 히스토리 이력",
     btn_activate: "이 버전 활성화",
     alert_rollback_success: "수정이 취소되었습니다. 이전 완료 버전으로 원복 복원되었습니다.",
-    alert_switch_success: "성공적으로 기획서 버전을 스위칭했습니다: Version "
+    alert_switch_success: "성공적으로 기획서 버전을 스위칭했습니다: Version ",
+
+    // Testcase & Script Editor i18n
+    btn_edit_tc: "✏️ TC 수정",
+    btn_save_tc: "💾 저장",
+    btn_cancel_tc: "❌ 취소",
+    btn_delete_tc: "🗑️ 삭제",
+    btn_add_tc: "➕ 테스트케이스 추가",
+    btn_edit_script: "✏️ 스크립트 수정",
+    btn_save_script: "💾 스크립트 저장",
+    label_tc_type: "테스트 유형",
+    label_tc_summary: "시나리오 요약",
+    label_tc_given: "Given (전제 조건)",
+    label_tc_when: "When (수행 절차)",
+    label_tc_then: "Then (기대 결과)",
+    alert_tc_saved: "테스트케이스가 성공적으로 저장되었습니다!",
+    alert_tc_added: "새 테스트케이스가 성공적으로 추가되었습니다!",
+    alert_tc_deleted: "테스트케이스가 삭제되었습니다!",
+    alert_script_saved: "Playwright 테스트 스크립트가 성공적으로 저장되었습니다!"
   }
 };

@@ -31,6 +31,11 @@ body {
   padding-bottom: 40px;
 }
 
+body.modal-open {
+  overflow: hidden !important;
+  height: 100vh !important;
+}
+
 /* Background gradient blobs */
 .glass-bg {
   position: fixed;
@@ -1056,7 +1061,156 @@ textarea {
   font-family: monospace;
   font-size: 0.75rem;
   overflow-x: auto;
-  white-space: pre;
+  white-space: pre-wrap;
   color: #93c5fd;
   text-align: left;
 }
+
+/* Testcase Scenario Inspection & Editor Styles */
+.badge-tc-type {
+  font-size: 0.65rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.badge-tc-type.happy_path {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #34d399;
+}
+
+.badge-tc-type.edge_case {
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  color: #c084fc;
+}
+
+.tc-scenario-box {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.tc-scenario-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.tc-scenario-label {
+  font-weight: 600;
+  min-width: 52px;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.tc-scenario-value {
+  color: var(--text-primary);
+  flex: 1;
+  word-break: break-word;
+}
+
+.tc-edit-form {
+  margin-top: 10px;
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tc-edit-form input,
+.tc-edit-form select,
+.tc-edit-form textarea {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: #fff;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  width: 100%;
+}
+
+.tc-edit-form textarea {
+  min-height: 50px;
+  resize: vertical;
+}
+
+.tc-edit-form input:focus,
+.tc-edit-form select:focus,
+.tc-edit-form textarea:focus {
+  border-color: var(--accent-blue);
+}
+
+.script-editor-textarea {
+  width: 100%;
+  min-height: 220px;
+  max-height: 400px;
+  background: #060912;
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 6px;
+  padding: 10px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.btn-action-sm {
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-action-sm:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.btn-action-sm.btn-danger {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+
+.btn-action-sm.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.3);
+}
+
+.btn-action-sm.btn-success {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+}
+
+.btn-action-sm.btn-success:hover {
+  background: rgba(16, 185, 129, 0.3);
+}
+

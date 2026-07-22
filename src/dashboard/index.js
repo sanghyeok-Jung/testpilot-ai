@@ -442,6 +442,66 @@ function initElements() {
     toggleLlmFieldVisibility(e.target.value);
   });
 
+  // TC Edit Modal bindings
+  document.getElementById('close-tc-edit-btn')?.addEventListener('click', closeTcEditModal);
+  document.getElementById('btn-modal-tc-cancel')?.addEventListener('click', closeTcEditModal);
+
+  const tcEditForm = document.getElementById('tc-edit-modal-form');
+  if (tcEditForm) {
+    tcEditForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mode = document.getElementById('modal-tc-mode').value;
+      const title = document.getElementById('modal-tc-spec-title').value;
+      const tcId = document.getElementById('modal-tc-id').value;
+      const summary = document.getElementById('modal-tc-summary').value.trim();
+      const type = document.getElementById('modal-tc-type').value;
+      const given = document.getElementById('modal-tc-given').value.trim();
+      const when = document.getElementById('modal-tc-when').value.trim();
+      const then = document.getElementById('modal-tc-then').value.trim();
+
+      if (!summary) {
+        alert(currentLocale === 'ko' ? '시나리오 요약을 입력해 주세요.' : 'Please enter a summary.');
+        return;
+      }
+
+      const btnSave = document.getElementById('btn-modal-tc-save');
+      btnSave.disabled = true;
+      btnSave.innerText = currentLocale === 'ko' ? '저장 중...' : 'Saving...';
+
+      try {
+        const endpoint = mode === 'add' ? '/api/kb/testcase/add' : '/api/kb/testcase/update';
+        const payload = {
+          title,
+          testcase: {
+            id: tcId || undefined,
+            summary,
+            type,
+            scenario: { given, when, then }
+          }
+        };
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) throw new Error(await res.text());
+        closeTcEditModal();
+        const successMsg = mode === 'add'
+          ? (translations[currentLocale].alert_tc_added || 'New test case added successfully!')
+          : (translations[currentLocale].alert_tc_saved || 'Test case updated successfully!');
+        alert(successMsg);
+        fetchKB();
+      } catch (err) {
+        alert((currentLocale === 'ko' ? '저장 실패: ' : 'Save failed: ') + err.message);
+      } finally {
+        btnSave.disabled = false;
+        btnSave.innerText = translations[currentLocale].btn_save_tc || 'Save TC';
+      }
+    });
+  }
+
   // Lang selector change listener
   el.langSelector.value = currentLocale;
   el.langSelector.addEventListener('change', (e) => {
@@ -459,10 +519,60 @@ function initElements() {
       el.splitModal.classList.add('hide');
       el.pdfFrame.src = 'about:blank';
     }
+    if (e.target === el.detailModal) {
+      el.detailModal.classList.add('hide');
+    }
     if (e.target === el.historyModal) {
       el.historyModal.classList.add('hide');
     }
+    if (e.target === document.getElementById('tc-edit-modal')) {
+      closeTcEditModal();
+    }
   });
+
+  initModalObserver();
+}
+
+// ==========================================
+// Global Modal Scroll Lock & ESC Key Manager
+// ==========================================
+function updateBodyScrollLock() {
+  const openModals = document.querySelectorAll('.modal:not(.hide)');
+  if (openModals.length > 0) {
+    document.body.classList.add('modal-open');
+  } else {
+    document.body.classList.remove('modal-open');
+  }
+}
+
+function initModalObserver() {
+  const modals = document.querySelectorAll('.modal');
+  const observer = new MutationObserver(() => {
+    updateBodyScrollLock();
+  });
+
+  modals.forEach(modal => {
+    observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+  });
+
+  // Global ESC key listener to close any active modal
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      const openModals = document.querySelectorAll('.modal:not(.hide)');
+      if (openModals.length > 0) {
+        openModals.forEach(modal => {
+          modal.classList.add('hide');
+          if (modal.id === 'split-modal') {
+            const pdfFrame = document.getElementById('pdf-viewer-frame');
+            if (pdfFrame) pdfFrame.src = 'about:blank';
+          }
+        });
+        updateBodyScrollLock();
+      }
+    }
+  });
+
+  updateBodyScrollLock();
 }
 
 // ==========================================
@@ -625,16 +735,44 @@ async function fetchKB() {
               const showScriptBtn = tc.scriptPath ? `<button class="btn btn-secondary btn-inline-script" style="font-size:0.75rem; padding:4px 8px;" data-file="${tc.scriptPath}">${currentLocale === 'ko' ? '📄 스크립트' : '📄 Script'}</button>` : '';
               const showRcaBtn = tc.rcaPath ? `<button class="btn btn-danger btn-inline-rca" style="font-size:0.75rem; padding:4px 8px; background:rgba(239,68,68,0.2); border:1px solid var(--accent-red); color:var(--accent-red);" data-file="${tc.rcaPath}">${currentLocale === 'ko' ? '🚨 원인분석' : '🚨 RCA'}</button>` : '';
 
+              const tcTypeClass = tc.type === 'edge_case' ? 'edge_case' : 'happy_path';
+              const tcTypeLabel = tc.type === 'edge_case' ? 'Edge Case' : 'Happy Path';
+
               return `
                 <div class="tc-tree-node" id="node-${tc.id}">
-                  <div class="tc-tree-header">
-                    <span class="tc-tree-title"><strong>${tc.id}</strong>: ${tc.summary}</span>
-                    <span class="badge-tc-state ${tcStateClass}">${tc.status}</span>
+                  <div class="tc-tree-header" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:8px; flex:1; overflow:hidden;">
+                      <span class="badge-tc-type ${tcTypeClass}">${tcTypeLabel}</span>
+                      <span class="tc-tree-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        <strong>${tc.id}</strong>: ${escapeHtml(tc.summary || '')}
+                      </span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                      <span class="badge-tc-state ${tcStateClass}">${tc.status}</span>
+                      <button class="btn-action-sm btn-edit-tc-trigger" title="${translations[currentLocale].btn_edit_tc || 'Edit TC'}" data-title="${item.name}" data-tc-id="${tc.id}">✏️</button>
+                      <button class="btn-action-sm btn-danger btn-delete-tc-trigger" title="${translations[currentLocale].btn_delete_tc || 'Delete TC'}" data-title="${item.name}" data-tc-id="${tc.id}">🗑️</button>
+                    </div>
                   </div>
                   
                   <div class="tc-run-panel hide" id="panel-${tc.id}">
+                    <!-- Detailed Scenario Inspector -->
+                    <div class="tc-scenario-box">
+                      <div class="tc-scenario-item">
+                        <span class="tc-scenario-label">Given:</span>
+                        <span class="tc-scenario-value">${escapeHtml(tc.scenario?.given || '-')}</span>
+                      </div>
+                      <div class="tc-scenario-item">
+                        <span class="tc-scenario-label">When:</span>
+                        <span class="tc-scenario-value">${escapeHtml(tc.scenario?.when || '-')}</span>
+                      </div>
+                      <div class="tc-scenario-item">
+                        <span class="tc-scenario-label">Then:</span>
+                        <span class="tc-scenario-value">${escapeHtml(tc.scenario?.then || '-')}</span>
+                      </div>
+                    </div>
+
                     <!-- Platform Select Dropdown -->
-                    <div class="inline-input-group" style="margin-bottom: 8px;">
+                    <div class="inline-input-group" style="margin-top: 8px; margin-bottom: 8px;">
                       <label style="font-size:0.75rem; color:var(--text-secondary); margin-bottom:4px; display:block;">${currentLocale === 'ko' ? '실행 플랫폼 선택' : 'Target Platform'}</label>
                       <select class="inline-platform-select" id="platform-${tc.id}" style="width:100%; padding:6px 8px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; font-size:0.8rem; outline:none; font-family:inherit;">
                         <option value="web_browser">🌐 Web Browser (Playwright)</option>
@@ -670,6 +808,12 @@ async function fetchKB() {
                 </div>
               `;
             }).join('')}
+
+            <div style="margin-top: 10px; text-align: right;">
+              <button class="btn btn-secondary btn-add-tc-trigger" data-title="${item.name}" style="font-size:0.75rem; padding:6px 12px; background:rgba(139,92,246,0.1); border:1px solid rgba(139,92,246,0.3); color:#c084fc;">
+                ${translations[currentLocale].btn_add_tc || '➕ Add Test Case'}
+              </button>
+            </div>
           </div>
         `;
       } else if (item.status === 'completed') {
@@ -866,6 +1010,9 @@ async function fetchKB() {
     // Bind Tree Node Accordion Toggle
     document.querySelectorAll('.tc-tree-header').forEach(header => {
       header.addEventListener('click', (e) => {
+        if (e.target.closest('.btn-edit-tc-trigger') || e.target.closest('.btn-delete-tc-trigger')) {
+          return;
+        }
         const node = header.closest('.tc-tree-node');
         const panel = node.querySelector('.tc-run-panel');
         node.classList.toggle('active');
@@ -873,7 +1020,57 @@ async function fetchKB() {
       });
     });
 
-    // Bind Inline Script Viewer Action
+    // Bind Testcase Edit Trigger (Opens Modal Dialog)
+    document.querySelectorAll('.btn-edit-tc-trigger').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const title = btn.getAttribute('data-title');
+        const tcId = btn.getAttribute('data-tc-id');
+        openTcEditModal(title, tcId);
+      });
+    });
+
+
+
+    // Bind Testcase Delete Trigger
+    document.querySelectorAll('.btn-delete-tc-trigger').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const title = btn.getAttribute('data-title');
+        const tcId = btn.getAttribute('data-tc-id');
+
+        const msg = currentLocale === 'ko'
+          ? `테스트케이스 [${tcId}] 를 정말 삭제하시겠습니까?`
+          : `Are you sure you want to delete test case [${tcId}]?`;
+
+        if (!confirm(msg)) return;
+
+        try {
+          const res = await fetch('/api/kb/testcase/delete', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, testcaseId: tcId })
+          });
+
+          if (!res.ok) throw new Error(await res.text());
+          alert(translations[currentLocale].alert_tc_deleted || 'Test case deleted!');
+          fetchKB();
+        } catch (err) {
+          alert((currentLocale === 'ko' ? '삭제 실패: ' : 'Delete failed: ') + err.message);
+        }
+      });
+    });
+
+    // Bind Testcase Add Trigger (Opens Modal Dialog in Add Mode)
+    document.querySelectorAll('.btn-add-tc-trigger').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const title = btn.getAttribute('data-title');
+        openTcAddModal(title);
+      });
+    });
+
+    // Bind Inline Script Viewer & Editor Action
     document.querySelectorAll('.btn-inline-script').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -893,15 +1090,80 @@ async function fetchKB() {
           const res = await fetch(`/api/reports/script/${fileName}`);
           if (!res.ok) throw new Error("Script not found");
           const text = await res.text();
+
           viewer.innerHTML = `
             <div class="inline-code-box">
-              <div style="display:flex; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:4px; font-family: sans-serif;">
-                <span style="color:var(--text-secondary)">Playwright Script: ${fileName}</span>
-                <button class="btn btn-secondary" style="font-size:0.7rem; padding:2px 6px; background:rgba(255,255,255,0.05);" onclick="navigator.clipboard.writeText(this.parentNode.nextElementSibling.innerText); alert('Copied!');">📋 Copy</button>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:6px; font-family: sans-serif;">
+                <span style="color:var(--text-secondary); font-size:0.75rem; font-weight:600;">📄 Playwright Script: ${fileName}</span>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn-action-sm btn-edit-script-trigger" style="font-size:0.7rem;">${translations[currentLocale].btn_edit_script || '✏️ Edit Code'}</button>
+                  <button class="btn-action-sm" style="font-size:0.7rem;" onclick="const container = this.closest('.inline-code-box'); const txt = container.querySelector('textarea')?.value || container.querySelector('code')?.innerText; navigator.clipboard.writeText(txt); alert('Copied!');">📋 Copy</button>
+                </div>
               </div>
-              <code style="display:block; max-height: 250px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #93c5fd; white-space: pre-wrap; word-break: break-all;">${escapeHtml(text)}</code>
+
+              <!-- Code Display Mode -->
+              <div class="script-display-view">
+                <code style="display:block; max-height: 250px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #93c5fd; white-space: pre-wrap; word-break: break-all;">${escapeHtml(text)}</code>
+              </div>
+
+              <!-- Code Edit Mode (Hidden initially) -->
+              <div class="script-edit-view hide" style="margin-top:6px;">
+                <textarea class="script-editor-textarea">${escapeHtml(text)}</textarea>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+                  <button class="btn btn-secondary btn-cancel-script-edit" style="font-size:0.72rem; padding:4px 10px;">${translations[currentLocale].btn_cancel_tc || 'Cancel'}</button>
+                  <button class="btn btn-blue btn-save-script-inline" data-file="${fileName}" style="font-size:0.72rem; padding:4px 10px;">${translations[currentLocale].btn_save_script || '💾 Save Script'}</button>
+                </div>
+              </div>
             </div>
           `;
+
+          // Bind Edit/Cancel/Save events for script box
+          const box = viewer.querySelector('.inline-code-box');
+          const btnEditScript = box.querySelector('.btn-edit-script-trigger');
+          const displayView = box.querySelector('.script-display-view');
+          const editView = box.querySelector('.script-edit-view');
+          const btnCancelScript = box.querySelector('.btn-cancel-script-edit');
+          const btnSaveScript = box.querySelector('.btn-save-script-inline');
+          const textarea = box.querySelector('.script-editor-textarea');
+
+          btnEditScript.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            displayView.classList.toggle('hide');
+            editView.classList.toggle('hide');
+          });
+
+          btnCancelScript.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            displayView.classList.remove('hide');
+            editView.classList.add('hide');
+          });
+
+          btnSaveScript.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const newContent = textarea.value;
+            btnSaveScript.disabled = true;
+            btnSaveScript.innerText = currentLocale === 'ko' ? '저장 중...' : 'Saving...';
+
+            try {
+              const saveRes = await fetch('/api/reports/script/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fileName, scriptContent: newContent })
+              });
+
+              if (!saveRes.ok) throw new Error(await saveRes.text());
+              
+              box.querySelector('code').innerText = newContent;
+              displayView.classList.remove('hide');
+              editView.classList.add('hide');
+              alert(translations[currentLocale].alert_script_saved || 'Playwright script saved successfully!');
+            } catch (saveErr) {
+              alert((currentLocale === 'ko' ? '스크립트 저장 실패: ' : 'Failed to save script: ') + saveErr.message);
+            } finally {
+              btnSaveScript.disabled = false;
+              btnSaveScript.innerText = translations[currentLocale].btn_save_script || '💾 Save Script';
+            }
+          });
         } catch (err) {
           viewer.innerHTML = `<p style="color:var(--accent-red); font-size:0.75rem;">Failed: ${err.message}</p>`;
         }
@@ -1056,6 +1318,54 @@ async function rollbackKB(title) {
   } catch (err) {
     alert("Rollback failed: " + err.message);
   }
+}
+
+function openTcAddModal(title) {
+  document.getElementById('modal-tc-mode').value = 'add';
+  document.getElementById('modal-tc-spec-title').value = title;
+  document.getElementById('modal-tc-id').value = '';
+  document.getElementById('modal-tc-summary').value = '';
+  document.getElementById('modal-tc-type').value = 'happy_path';
+  document.getElementById('modal-tc-given').value = '';
+  document.getElementById('modal-tc-when').value = '';
+  document.getElementById('modal-tc-then').value = '';
+
+  const modalTitle = document.getElementById('tc-edit-modal-title');
+  if (modalTitle) {
+    modalTitle.innerText = `${currentLocale === 'ko' ? '➕ 새 테스트케이스 추가' : '➕ Add New Test Case'} (${title})`;
+  }
+
+  const modal = document.getElementById('tc-edit-modal');
+  if (modal) modal.classList.remove('hide');
+}
+
+function openTcEditModal(title, tcId) {
+  const spec = currentKB.find(s => s.name === title);
+  if (!spec || !spec.testcases) return;
+  const tc = spec.testcases.find(t => t.id === tcId);
+  if (!tc) return;
+
+  document.getElementById('modal-tc-mode').value = 'edit';
+  document.getElementById('modal-tc-spec-title').value = title;
+  document.getElementById('modal-tc-id').value = tc.id;
+  document.getElementById('modal-tc-summary').value = tc.summary || '';
+  document.getElementById('modal-tc-type').value = tc.type || 'happy_path';
+  document.getElementById('modal-tc-given').value = tc.scenario?.given || '';
+  document.getElementById('modal-tc-when').value = tc.scenario?.when || '';
+  document.getElementById('modal-tc-then').value = tc.scenario?.then || '';
+
+  const modalTitle = document.getElementById('tc-edit-modal-title');
+  if (modalTitle) {
+    modalTitle.innerText = `${currentLocale === 'ko' ? '✏️ 테스트케이스 수정' : '✏️ Edit Test Case'} (${tc.id})`;
+  }
+
+  const modal = document.getElementById('tc-edit-modal');
+  if (modal) modal.classList.remove('hide');
+}
+
+function closeTcEditModal() {
+  const modal = document.getElementById('tc-edit-modal');
+  if (modal) modal.classList.add('hide');
 }
 
 async function openVersionHistoryModal(title) {
@@ -1280,15 +1590,18 @@ function showSplitModal(spec) {
   const finalizeArea = el.splitModal.querySelector('.finalize-area');
   
   if (spec.status === 'completed') {
-    // Disable inputs and start button
-    el.chatInput.disabled = true;
-    el.btnSendChat.disabled = true;
+    // Keep chat input active for new feedback/revisions (Auto-versioning to v+1)
+    el.chatInput.disabled = false;
+    el.btnSendChat.disabled = false;
     el.btnFinalizeSpec.disabled = true;
-    finalizeArea.style.opacity = 0.5;
+    finalizeArea.style.opacity = 0.6;
     
+    const verNum = spec.version || 1;
     el.chatTimeline.innerHTML = `
       <div class="chat-bubble ai">
-        <div>${currentLocale === 'ko' ? '이 기획서는 이미 완료 승인되었습니다. 테스트 시나리오 동작이 기동되었습니다.' : 'This specification has been finalized. QA testing scenario is activated.'}</div>
+        <div>${currentLocale === 'ko' 
+          ? `기획서 <strong>V${verNum}</strong>이 완료 승인되었습니다.<br>추가 요구사항이나 변경 피드백을 전송하시면 현재 V${verNum}가 아카이브 보존되며, <strong>V${verNum + 1} 개정판 기획서</strong> 작성 및 새 테스트케이스 도출이 진행됩니다.` 
+          : `Specification <strong>V${verNum}</strong> is finalized.<br>Send new feedback to archive V${verNum} and rebuild <strong>V${verNum + 1} specification</strong> with new testcases.`}</div>
         <span class="timestamp">${formatTime(new Date())}</span>
       </div>
     `;

@@ -168,6 +168,53 @@
     </div>
   </div>
 
+  <!-- Test Case Edit Modal Dialog -->
+  <div id="tc-edit-modal" class="modal hide">
+    <div class="modal-content card" style="max-width: 580px; position: relative;">
+      <span id="close-tc-edit-btn" style="position: absolute; top: 16px; right: 20px; font-size: 24px; cursor: pointer; color: var(--text-secondary);">&times;</span>
+      <h2 id="tc-edit-modal-title" style="font-size:1.2rem; margin-bottom:16px; color:var(--text-primary);">✏️ Edit Test Case</h2>
+      
+      <form id="tc-edit-modal-form" style="display: flex; flex-direction: column; gap: 14px;">
+        <input type="hidden" id="modal-tc-mode" value="edit" />
+        <input type="hidden" id="modal-tc-spec-title" />
+        <input type="hidden" id="modal-tc-id" />
+
+        <div class="input-group">
+          <label style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px; display:block;" data-i18n="label_tc_summary">Summary</label>
+          <input type="text" id="modal-tc-summary" style="width:100%; padding:10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; outline:none; font-family:inherit;" required />
+        </div>
+
+        <div class="input-group">
+          <label style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px; display:block;" data-i18n="label_tc_type">Test Type</label>
+          <select id="modal-tc-type" style="width:100%; padding:10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; outline:none; font-family:inherit;">
+            <option value="happy_path" style="background:#0b0f19;">Happy Path</option>
+            <option value="edge_case" style="background:#0b0f19;">Edge Case</option>
+          </select>
+        </div>
+
+        <div class="input-group">
+          <label style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px; display:block;" data-i18n="label_tc_given">Given (Pre-conditions)</label>
+          <textarea id="modal-tc-given" style="width:100%; min-height:60px; padding:10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; outline:none; font-family:inherit; resize:vertical;"></textarea>
+        </div>
+
+        <div class="input-group">
+          <label style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px; display:block;" data-i18n="label_tc_when">When (Test Steps)</label>
+          <textarea id="modal-tc-when" style="width:100%; min-height:60px; padding:10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; outline:none; font-family:inherit; resize:vertical;"></textarea>
+        </div>
+
+        <div class="input-group">
+          <label style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:4px; display:block;" data-i18n="label_tc_then">Then (Expected Results)</label>
+          <textarea id="modal-tc-then" style="width:100%; min-height:60px; padding:10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--card-border); color:#fff; outline:none; font-family:inherit; resize:vertical;"></textarea>
+        </div>
+
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:8px;">
+          <button type="button" id="btn-modal-tc-cancel" class="btn btn-secondary" style="padding:8px 16px;" data-i18n="btn_cancel_tc">Cancel</button>
+          <button type="submit" id="btn-modal-tc-save" class="btn btn-blue" style="padding:8px 20px;" data-i18n="btn_save_tc">Save TC</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="index.js" type="module"></script>
 </body>
 </html>

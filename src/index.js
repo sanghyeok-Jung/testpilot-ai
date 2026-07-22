@@ -1291,6 +1291,118 @@ app.post('/api/queue/clear', async (req, res) => {
   res.json({ success: true, message: "Queue and stale jobs purged successfully." });
 });
 
+// ==========================================
+// Test Cases & Script Management APIs
+// ==========================================
+app.post('/api/kb/testcase/update', (req, res) => {
+  const { title, testcase } = req.body;
+  if (!title || !testcase || !testcase.id) {
+    return res.status(400).json({ error: "title and testcase object with id are required." });
+  }
+
+  const metadata = getMetadata();
+  if (!metadata[title] || !Array.isArray(metadata[title].testcases)) {
+    return res.status(404).json({ error: "Specification not found or has no testcases." });
+  }
+
+  const index = metadata[title].testcases.findIndex(t => t.id === testcase.id);
+  if (index === -1) {
+    return res.status(404).json({ error: "Testcase ID not found." });
+  }
+
+  const existing = metadata[title].testcases[index];
+  metadata[title].testcases[index] = {
+    ...existing,
+    summary: testcase.summary !== undefined ? testcase.summary : existing.summary,
+    type: testcase.type !== undefined ? testcase.type : existing.type,
+    scenario: {
+      given: testcase.scenario?.given !== undefined ? testcase.scenario.given : (existing.scenario?.given || ''),
+      when: testcase.scenario?.when !== undefined ? testcase.scenario.when : (existing.scenario?.when || ''),
+      then: testcase.scenario?.then !== undefined ? testcase.scenario.then : (existing.scenario?.then || '')
+    }
+  };
+
+  saveMetadata(metadata);
+  broadcastSpecUpdate('spec_updated', { title, status: metadata[title].status });
+  return res.json({ success: true, testcases: metadata[title].testcases });
+});
+
+app.post('/api/kb/testcase/add', (req, res) => {
+  const { title, testcase } = req.body;
+  if (!title || !testcase) {
+    return res.status(400).json({ error: "title and testcase object are required." });
+  }
+
+  const metadata = getMetadata();
+  if (!metadata[title]) {
+    return res.status(404).json({ error: "Specification not found." });
+  }
+
+  if (!Array.isArray(metadata[title].testcases)) {
+    metadata[title].testcases = [];
+  }
+
+  const tcCount = metadata[title].testcases.length + 1;
+  const newId = testcase.id || `TC-${String(tcCount).padStart(3, '0')}`;
+  
+  const newTc = {
+    id: newId,
+    summary: testcase.summary || 'New Testcase',
+    type: testcase.type || 'happy_path',
+    scenario: {
+      given: testcase.scenario?.given || '',
+      when: testcase.scenario?.when || '',
+      then: testcase.scenario?.then || ''
+    },
+    featureId: metadata[title].testcases[0]?.featureId || 'FEAT-001',
+    status: 'idle',
+    scriptPath: null,
+    rcaPath: null
+  };
+
+  metadata[title].testcases.push(newTc);
+  saveMetadata(metadata);
+  broadcastSpecUpdate('spec_updated', { title, status: metadata[title].status });
+  return res.json({ success: true, testcases: metadata[title].testcases });
+});
+
+app.delete('/api/kb/testcase/delete', (req, res) => {
+  const { title, testcaseId } = req.body;
+  if (!title || !testcaseId) {
+    return res.status(400).json({ error: "title and testcaseId are required." });
+  }
+
+  const metadata = getMetadata();
+  if (!metadata[title] || !Array.isArray(metadata[title].testcases)) {
+    return res.status(404).json({ error: "Specification or testcases not found." });
+  }
+
+  metadata[title].testcases = metadata[title].testcases.filter(t => t.id !== testcaseId);
+  saveMetadata(metadata);
+  broadcastSpecUpdate('spec_updated', { title, status: metadata[title].status });
+  return res.json({ success: true, testcases: metadata[title].testcases });
+});
+
+app.post('/api/reports/script/update', (req, res) => {
+  const { fileName, scriptContent } = req.body;
+  if (!fileName || scriptContent === undefined) {
+    return res.status(400).json({ error: "fileName and scriptContent are required." });
+  }
+
+  const safeFileName = path.basename(fileName);
+  const scriptsDir = path.resolve(process.cwd(), 'data/testcases/exported_scripts');
+  if (!fs.existsSync(scriptsDir)) fs.mkdirSync(scriptsDir, { recursive: true });
+  
+  const filePath = path.join(scriptsDir, safeFileName);
+
+  try {
+    fs.writeFileSync(filePath, scriptContent, 'utf-8');
+    return res.json({ success: true, message: `Script ${safeFileName} saved successfully.` });
+  } catch (err) {
+    return res.status(500).json({ error: `Failed to save script: ${err.message}` });
+  }
+});
+
 // Run server binding
 const server = app.listen(PORT, async () => {
   console.log(`========================================`);

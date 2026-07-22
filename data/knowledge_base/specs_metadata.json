@@ -16,7 +16,7 @@
           "then": "1. 시스템은 즉시 UUID와 메타데이터를 생성하고 WebSocket 연결을 통해 진행률(Progress)을 전송해야 함. 2. Ollama Vision이 마크다운 요약본을 성공적으로 도출해야 함. 3. RAG 엔진이 KB와 Cosine 유사도 매핑을 수행하여 '정책 충돌' 및 '누락 영역' 보고서를 생성하고, 최종 결과물에 포함해야 함."
         },
         "featureId": "FEAT-396",
-        "status": "running",
+        "status": "cancelled",
         "scriptPath": null,
         "rcaPath": null
       },
@@ -109,15 +109,5 @@
     "originalName": "기획서_TestPilot_기획분석_및_RAG.pdf",
     "startedAt": "2026-07-22T05:24:57.574Z",
     "errorMsg": null
-  },
-  "기획_분석_엔진_및_RAG_정책_검증_시스템": {
-    "status": "draft",
-    "version": 1,
-    "originalPdfUrl": "/api/kb/pdf/originals/기획_분석_엔진_및_RAG_정책_검증_시스템.pdf",
-    "aiPdfUrl": "/api/kb/pdf/ai_generated/기획_분석_엔진_및_RAG_정책_검증_시스템.pdf",
-    "aiMdPath": "/Users/sh/Desktop/Project/testpilot-ai/data/knowledge_base/ai_generated/기획_분석_엔진_및_RAG_정책_검증_시스템.md",
-    "testcases": [],
-    "history": [],
-    "originalName": "기획서_분석_RAG_정책_검증_시스템.pdf"
   }
 }
